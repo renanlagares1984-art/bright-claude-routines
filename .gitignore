@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+.env
+.env.local
+*.log
+*.tsbuildinfo
+npm-debug.log*
+.DS_Store
+data/runtime/*.json
+!data/runtime/.gitkeep
