@@ -79,10 +79,13 @@ aplicacao por 3 endpoints, todos autenticados com o header
 aplicacao e na credencial do n8n):
 
 1. **`POST /api/ingest`** — o n8n roda a cada 1 hora, busca no PNCP
-   (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, hoje
-   filtrado por `uf=GO` e `codigoModalidadeContratacao=6` — Pregao
-   Eletronico) e envia o lote encontrado como `{ "licitacoes": [...] }`.
-   Cada item passa pela classificacao automatica de tags e pelo motor de
+   (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, escopo
+   **nacional**, `codigoModalidadeContratacao=6` — Pregao Eletronico) e
+   envia o lote encontrado como `{ "licitacoes": [...] }`. O PNCP nao
+   suporta busca por palavra-chave no objeto, entao o filtro por assunto
+   (STFC, SMP, SCM, telefonia, PABX, VoIP, WhatsApp, contact center etc. —
+   ver `lib/data/tags.seed.json`) acontece depois, aqui na aplicacao: cada
+   item passa pela classificacao automatica de tags e pelo motor de
    filtros; em caso de match, uma notificacao e enfileirada.
 2. **`GET /api/notifications/pending`** — o n8n consulta a cada 5 minutos
    para buscar notificacoes de WhatsApp pendentes de envio (`{ id,
