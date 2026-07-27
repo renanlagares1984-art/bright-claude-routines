@@ -1,0 +1,44 @@
+# Stack para deploy da Central de Licitacoes via Portainer (Stacks -> Add
+# stack -> cole este arquivo) atras de um Traefik ja existente no VPS.
+#
+# AJUSTE antes de dar deploy:
+#  1. Host(`licitacoes.SEU-DOMINIO.com.br`) - troque pelo (sub)dominio real
+#     e crie o registro DNS apontando para o VPS (mesmo esquema usado para
+#     o n8n em brightconnection.com.br).
+#  2. "traefik" no campo "networks" - troque pelo nome da rede Docker
+#     externa onde o Traefik dos outros servicos (n8n, etc.) esta ligado,
+#     se for diferente. Copie o mesmo valor usado no compose do n8n.
+#  3. certresolver=letsencrypt - troque pelo nome do resolver de certificado
+#     configurado no seu Traefik, se for diferente.
+#  4. Preencha as variaveis de ambiente abaixo (ADMIN_PHONE, N8N_SHARED_SECRET
+#     e, se for usar, NOTIFY_WEBHOOK_URL / SLACK_WEBHOOK_URL / DISCORD_WEBHOOK_URL).
+
+services:
+  central-licitacoes:
+    build: .
+    image: central-licitacoes:latest
+    restart: unless-stopped
+    environment:
+      ADMIN_PHONE: "${ADMIN_PHONE}"
+      N8N_SHARED_SECRET: "${N8N_SHARED_SECRET}"
+      NOTIFY_WEBHOOK_URL: "${NOTIFY_WEBHOOK_URL:-}"
+      SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL:-}"
+      DISCORD_WEBHOOK_URL: "${DISCORD_WEBHOOK_URL:-}"
+    volumes:
+      # Persiste o banco em arquivo JSON entre deploys/restart do container.
+      - central-licitacoes-data:/app/data/runtime
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.central-licitacoes.rule: "Host(`licitacoes.SEU-DOMINIO.com.br`)"
+      traefik.http.routers.central-licitacoes.entrypoints: "websecure"
+      traefik.http.routers.central-licitacoes.tls.certresolver: "letsencrypt"
+      traefik.http.services.central-licitacoes.loadbalancer.server.port: "3000"
+
+networks:
+  traefik:
+    external: true
+
+volumes:
+  central-licitacoes-data:

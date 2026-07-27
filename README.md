@@ -36,6 +36,30 @@ npm run dev
   (tags + canais + destinatarios), status dos canais configurados e
   historico de notificacoes com opcao de reenvio manual.
 
+## Deploy (Docker / Portainer + Traefik)
+
+Este repositorio ja vem com `Dockerfile` e `docker-compose.yml` prontos
+para o mesmo padrao de VPS usado pelos outros servicos da Bright Telecom
+(Docker + Traefik + Portainer):
+
+1. No Portainer, abra **Stacks -> Add stack**.
+2. Cole o conteudo de `docker-compose.yml` deste repositorio (ou aponte o
+   Portainer para o repositorio Git direto, se preferir - "Repository"
+   como metodo de build).
+3. Ajuste 2 valores no compose antes de dar deploy:
+   - `Host(\`licitacoes.SEU-DOMINIO.com.br\`)` -> o (sub)dominio real (crie
+     o registro DNS apontando pro VPS, igual foi feito para o n8n).
+   - o nome da rede em `networks:` -> o mesmo nome de rede externa que o
+     Traefik dos outros servicos usa (copie do compose do n8n se for
+     diferente de `traefik`).
+4. Preencha as variaveis de ambiente da stack (`ADMIN_PHONE`,
+   `N8N_SHARED_SECRET` e, se forem usados, os webhooks de Slack/Discord).
+5. Deploy the stack. O volume `central-licitacoes-data` mantem o banco em
+   arquivo JSON entre redeploys.
+
+Depois do primeiro deploy, pegue a URL publica (`https://licitacoes.SEU-DOMINIO.com.br`)
+e preencha nos 3 nodes HTTP do workflow n8n (ver secao seguinte).
+
 ## Arquitetura de tags
 
 As tags ficam em `lib/data/tags.seed.json` (seed inicial) e depois em
