@@ -78,15 +78,28 @@ aplicacao por 3 endpoints, todos autenticados com o header
 `Authorization: Bearer <N8N_SHARED_SECRET>` (mesmo valor no `.env` da
 aplicacao e na credencial do n8n):
 
-1. **`POST /api/ingest`** — o n8n roda a cada 1 hora, busca no PNCP
-   (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, escopo
-   **nacional**, `codigoModalidadeContratacao=6` — Pregao Eletronico) e
-   envia o lote encontrado como `{ "licitacoes": [...] }`. O PNCP nao
-   suporta busca por palavra-chave no objeto, entao o filtro por assunto
-   (STFC, SMP, SCM, telefonia, PABX, VoIP, WhatsApp, contact center etc. —
-   ver `lib/data/tags.seed.json`) acontece depois, aqui na aplicacao: cada
-   item passa pela classificacao automatica de tags e pelo motor de
-   filtros; em caso de match, uma notificacao e enfileirada.
+1. **`POST /api/ingest`** — o n8n roda a cada 1 hora e busca no PNCP
+   (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`) em
+   **dois ramos, ambos de escopo nacional**, enviando cada lote encontrado
+   como `{ "licitacoes": [...] }`:
+   - Pregao Eletronico (`codigoModalidadeContratacao=6`) — volume baixo
+     (~30-50/dia), 1 pagina basta.
+   - Dispensa (`codigoModalidadeContratacao=8`) — volume alto, com
+     paginacao automatica (ate 60 paginas por execucao). O filtro `uf` do
+     PNCP nao funciona para essa modalidade (testado e confirmado — e uma
+     limitacao da propria API do governo), por isso a busca e nacional em
+     vez de restrita a um estado.
+
+   O PNCP nao suporta busca por palavra-chave no objeto nem filtro
+   confiavel por UF+Dispensa, entao toda relevancia (assunto e geografia)
+   e decidida depois, aqui na aplicacao: cada item passa pela
+   classificacao automatica de tags (STFC, SMP, SCM, telefonia, PABX,
+   VoIP, WhatsApp, contact center, generos alimenticios, merenda escolar
+   etc. — ver `lib/data/tags.seed.json`) e pelo motor de filtros — que
+   combina tag + UF por filtro salvo (ex: filtro "Alimentacao" com
+   `estado=GO` para o Grupo Eneias, filtro "Telecom" sem restricao de
+   estado para a Bright Telecom); em caso de match, uma notificacao e
+   enfileirada.
 2. **`GET /api/notifications/pending`** — o n8n consulta a cada 5 minutos
    para buscar notificacoes de WhatsApp pendentes de envio (`{ id,
    destinatario, mensagem }`), envia cada uma via Helena.app (node nativo
