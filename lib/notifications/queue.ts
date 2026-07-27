@@ -1,17 +1,14 @@
 import type { Canal, NotificacaoRegistro } from "../types";
 import { addNotificacao, getNotificacaoById, jaEnviado, marcarEnviado, updateNotificacao } from "../data/store";
-import { enviarWhatsapp } from "./channels/whatsapp";
-import { enviarTelegram } from "./channels/telegram";
-import { enviarEmail } from "./channels/email";
 import { enviarWebhook } from "./channels/webhook";
 import { enviarSlack } from "./channels/slack";
 import { enviarDiscord } from "./channels/discord";
 import type { ChannelAdapter } from "./types";
 
-const ADAPTERS: Record<Canal, ChannelAdapter> = {
-  whatsapp: enviarWhatsapp,
-  telegram: enviarTelegram,
-  email: enviarEmail,
+// WhatsApp nao tem adapter proprio: a notificacao fica "pendente" e e
+// enviada por fora, pelo workflow n8n que integra com o Helena.app (ver
+// GET /api/notifications/pending e POST /api/notifications/callback).
+const ADAPTERS: Partial<Record<Canal, ChannelAdapter>> = {
   webhook: enviarWebhook,
   slack: enviarSlack,
   discord: enviarDiscord,
@@ -32,9 +29,10 @@ interface EnfileirarInput {
 }
 
 /**
- * Enfileira e processa imediatamente uma notificacao (fila simples in-process
- * com persistencia em disco). Ignora silenciosamente se a mesma combinacao
- * licitacao+filtro+canal ja foi notificada, evitando duplicidade.
+ * Enfileira uma notificacao (persistida em disco), evitando duplicidade pela
+ * combinacao licitacao+filtro+canal. Canais com adapter proprio (webhook,
+ * slack, discord) sao processados imediatamente; WhatsApp fica "pendente"
+ * para ser buscado e enviado pelo workflow n8n (Helena.app).
  */
 export async function enfileirarNotificacao(input: EnfileirarInput): Promise<NotificacaoRegistro | undefined> {
   const chaveDedup = `${input.licitacaoId}:${input.filtroId}:${input.canal}`;
@@ -51,10 +49,14 @@ export async function enfileirarNotificacao(input: EnfileirarInput): Promise<Not
     status: "pendente",
     tentativas: 0,
     criadoEm: new Date().toISOString(),
+    mensagem: input.canal === "whatsapp" ? input.mensagem : undefined,
   };
   await addNotificacao(registro);
   await marcarEnviado(chaveDedup);
 
+  if (input.canal === "whatsapp") {
+    return registro;
+  }
   return processarEnvio(registro.id, input.mensagem);
 }
 
@@ -63,6 +65,8 @@ async function processarEnvio(notificacaoId: string, mensagem: string): Promise<
   if (!registro) return undefined;
 
   const adapter = ADAPTERS[registro.canal];
+  if (!adapter) return registro;
+
   const tentativas = registro.tentativas + 1;
   const resultado = await adapter(registro.destinatario, mensagem);
 
@@ -84,9 +88,16 @@ async function processarEnvio(notificacaoId: string, mensagem: string): Promise<
 
 /**
  * Reenvio manual (painel de configuracao) ou retry automatico de uma
- * notificacao que falhou. A mensagem precisa ser remontada pelo chamador
- * (nao e persistida em texto para evitar dados duplicados no historico).
+ * notificacao que falhou. Para WhatsApp isso apenas volta o status para
+ * "pendente" (o n8n busca de novo em ate 5 min); para os demais canais a
+ * mensagem precisa ser remontada pelo chamador e o envio e refeito na hora.
  */
 export async function reenviarNotificacao(notificacaoId: string, mensagem: string) {
+  const registro = await getNotificacaoById(notificacaoId);
+  if (!registro) return undefined;
+
+  if (registro.canal === "whatsapp") {
+    return updateNotificacao(notificacaoId, { status: "pendente", ultimoErro: undefined, mensagem });
+  }
   return processarEnvio(notificacaoId, mensagem);
 }

@@ -26,15 +26,21 @@ export const FILTROS_VAZIOS: FiltrosDashboard = {
   tags: [],
 };
 
+// Nomes de modalidade conforme a tabela de dominios do PNCP (Lei 14.133/2021).
 const MODALIDADES: Modalidade[] = [
-  "Pregao Eletronico",
-  "Concorrencia",
-  "Tomada de Precos",
-  "Convite",
+  "Pregão Eletrônico",
+  "Pregão Presencial",
+  "Concorrência Eletrônica",
+  "Concorrência Presencial",
+  "Concurso",
+  "Leilão Eletrônico",
+  "Leilão Presencial",
+  "Diálogo Competitivo",
   "Dispensa",
   "Inexigibilidade",
-  "Leilao",
-  "RDC",
+  "Manifestação de Interesse",
+  "Pré-qualificação",
+  "Credenciamento",
 ];
 
 const SITUACOES: Situacao[] = ["aberta", "em_analise", "homologada", "suspensa", "revogada", "encerrada"];

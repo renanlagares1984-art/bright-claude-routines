@@ -1,63 +1,93 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTags, upsertLicitacao } from "@/lib/data/store";
+import { getLicitacaoById, getTags, upsertLicitacao } from "@/lib/data/store";
 import { classificarTags } from "@/lib/tagging";
 import { processarNovaLicitacao } from "@/lib/notifications/dispatcher";
-import type { Licitacao } from "@/lib/types";
+import type { Licitacao, TagDefinicao } from "@/lib/types";
 
-/**
- * Ponto de entrada para integracoes externas (scraper/robo de coleta de
- * portais de licitacao, ex: ComprasNet, BEC, Portal de Compras Publicas).
- * Recebe uma licitacao nova ou atualizada, classifica automaticamente as
- * tags e dispara o fluxo de alerta para os filtros configurados.
- */
-export async function POST(req: NextRequest) {
-  const token = req.headers.get("authorization")?.replace("Bearer ", "");
-  if (!process.env.INGEST_API_TOKEN || token !== process.env.INGEST_API_TOKEN) {
-    return NextResponse.json({ error: "Nao autorizado" }, { status: 401 });
-  }
+interface LicitacaoEntrada extends Partial<Licitacao> {
+  // Identificador da licitacao na fonte de origem (ex: "pncp-<numeroControlePNCP>").
+  // Usado como id interno quando "id" nao e informado.
+  fonteId?: string;
+}
 
-  const body = (await req.json()) as Partial<Licitacao>;
-  if (!body.id || !body.objeto || !body.orgao) {
-    return NextResponse.json({ error: "id, objeto e orgao sao obrigatorios" }, { status: 400 });
-  }
+async function normalizarLicitacao(
+  entrada: LicitacaoEntrada,
+  tagsDisponiveis: TagDefinicao[],
+): Promise<Licitacao | null> {
+  const id = entrada.id ?? entrada.fonteId;
+  if (!id || !entrada.objeto || !entrada.orgao) return null;
 
-  const tagsDisponiveis = await getTags();
   const agora = new Date().toISOString();
+  const existente = await getLicitacaoById(id);
 
   const licitacao: Licitacao = {
-    id: body.id,
-    numeroLicitacao: body.numeroLicitacao ?? "",
-    numeroProcesso: body.numeroProcesso ?? "",
-    orgao: body.orgao,
-    cnpjOrgao: body.cnpjOrgao,
-    cidade: body.cidade ?? "",
-    estado: body.estado ?? "",
-    modalidade: body.modalidade ?? "Pregao Eletronico",
-    situacao: body.situacao ?? "aberta",
-    dataPublicacao: body.dataPublicacao ?? agora.slice(0, 10),
-    dataAbertura: body.dataAbertura ?? agora.slice(0, 10),
-    dataEncerramento: body.dataEncerramento,
-    valorEstimado: body.valorEstimado,
-    valorHomologado: body.valorHomologado,
-    objeto: body.objeto,
-    descricaoCompleta: body.descricaoCompleta ?? body.objeto,
-    responsavel: body.responsavel,
-    contato: body.contato,
-    telefone: body.telefone,
-    email: body.email,
-    portalOrigem: body.portalOrigem ?? "Desconhecido",
-    linkOficial: body.linkOficial ?? "",
-    documentos: body.documentos ?? [],
-    tags: [],
-    historico: body.historico ?? [{ data: agora, titulo: "Edital recebido via integracao" }],
-    criadoEm: agora,
+    id,
+    numeroLicitacao: entrada.numeroLicitacao ?? existente?.numeroLicitacao ?? "",
+    numeroProcesso: entrada.numeroProcesso ?? existente?.numeroProcesso ?? "",
+    orgao: entrada.orgao,
+    cnpjOrgao: entrada.cnpjOrgao ?? existente?.cnpjOrgao,
+    cidade: entrada.cidade ?? existente?.cidade ?? "",
+    estado: entrada.estado ?? existente?.estado ?? "",
+    modalidade: entrada.modalidade ?? existente?.modalidade ?? "Nao informado",
+    situacao: entrada.situacao ?? existente?.situacao ?? "aberta",
+    dataPublicacao: entrada.dataPublicacao ?? existente?.dataPublicacao ?? agora.slice(0, 10),
+    dataAbertura: entrada.dataAbertura ?? existente?.dataAbertura ?? agora.slice(0, 10),
+    dataEncerramento: entrada.dataEncerramento ?? existente?.dataEncerramento,
+    valorEstimado: entrada.valorEstimado ?? existente?.valorEstimado,
+    valorHomologado: entrada.valorHomologado ?? existente?.valorHomologado,
+    objeto: entrada.objeto,
+    descricaoCompleta: entrada.descricaoCompleta ?? existente?.descricaoCompleta ?? entrada.objeto,
+    responsavel: entrada.responsavel ?? existente?.responsavel,
+    contato: entrada.contato ?? existente?.contato,
+    telefone: entrada.telefone ?? existente?.telefone,
+    email: entrada.email ?? existente?.email,
+    portalOrigem: entrada.portalOrigem ?? existente?.portalOrigem ?? "Desconhecido",
+    linkOficial: entrada.linkOficial ?? existente?.linkOficial ?? "",
+    documentos: entrada.documentos ?? existente?.documentos ?? [],
+    tags: existente?.tags ?? [],
+    historico: existente?.historico ?? [{ data: agora, titulo: "Edital recebido via integracao" }],
+    criadoEm: existente?.criadoEm ?? agora,
     atualizadoEm: agora,
   };
 
   licitacao.tags = classificarTags(licitacao, tagsDisponiveis);
+  return licitacao;
+}
 
-  await upsertLicitacao(licitacao);
-  const disparos = await processarNovaLicitacao(licitacao);
+/**
+ * Ponto de entrada para integracoes externas (ex: workflow n8n que coleta
+ * editais no PNCP). Aceita um lote `{ licitacoes: [...] }` ou uma licitacao
+ * unica no corpo, classifica automaticamente as tags e dispara o fluxo de
+ * alerta para os filtros configurados. Autenticado via N8N_SHARED_SECRET.
+ */
+export async function POST(req: NextRequest) {
+  const token = req.headers.get("authorization")?.replace("Bearer ", "");
+  if (!process.env.N8N_SHARED_SECRET || token !== process.env.N8N_SHARED_SECRET) {
+    return NextResponse.json({ error: "Nao autorizado" }, { status: 401 });
+  }
 
-  return NextResponse.json({ licitacao, notificacoesDisparadas: disparos.length }, { status: 201 });
+  const body = (await req.json()) as { licitacoes?: LicitacaoEntrada[] } & LicitacaoEntrada;
+  const entradas: LicitacaoEntrada[] = Array.isArray(body.licitacoes) ? body.licitacoes : [body];
+
+  const tagsDisponiveis = await getTags();
+  let processadas = 0;
+  let notificacoesDisparadas = 0;
+  const ignoradas: string[] = [];
+
+  for (const entrada of entradas) {
+    const licitacao = await normalizarLicitacao(entrada, tagsDisponiveis);
+    if (!licitacao) {
+      ignoradas.push(entrada.id ?? entrada.fonteId ?? entrada.numeroLicitacao ?? "desconhecido");
+      continue;
+    }
+    await upsertLicitacao(licitacao);
+    const disparos = await processarNovaLicitacao(licitacao);
+    processadas += 1;
+    notificacoesDisparadas += disparos.length;
+  }
+
+  return NextResponse.json(
+    { processadas, notificacoesDisparadas, ignoradas },
+    { status: 201 },
+  );
 }

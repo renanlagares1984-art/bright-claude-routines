@@ -146,6 +146,11 @@ export async function updateNotificacao(
   return db.notificacoes[idx];
 }
 
+export async function getNotificacoesPendentes(canal?: Canal): Promise<NotificacaoRegistro[]> {
+  const db = await loadDb();
+  return db.notificacoes.filter((n) => n.status === "pendente" && (!canal || n.canal === canal));
+}
+
 export async function jaEnviado(chave: string): Promise<boolean> {
   const db = await loadDb();
   return db.enviosProcessados.includes(chave);
@@ -161,9 +166,9 @@ export async function marcarEnviado(chave: string): Promise<void> {
 
 export async function getConfigGeral(): Promise<ConfigGeral> {
   const canaisAtivos: Canal[] = [];
-  if (process.env.WHATSAPP_API_TOKEN && process.env.ADMIN_PHONE) canaisAtivos.push("whatsapp");
-  if (process.env.TELEGRAM_BOT_TOKEN) canaisAtivos.push("telegram");
-  if (process.env.SMTP_HOST) canaisAtivos.push("email");
+  // WhatsApp e considerado "ativo" quando o segredo compartilhado com o n8n
+  // esta configurado (quem efetivamente envia, via Helena.app, e o workflow n8n).
+  if (process.env.N8N_SHARED_SECRET && process.env.ADMIN_PHONE) canaisAtivos.push("whatsapp");
   if (process.env.NOTIFY_WEBHOOK_URL) canaisAtivos.push("webhook");
   if (process.env.SLACK_WEBHOOK_URL) canaisAtivos.push("slack");
   if (process.env.DISCORD_WEBHOOK_URL) canaisAtivos.push("discord");

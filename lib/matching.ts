@@ -40,7 +40,7 @@ export function licitacaoAtendeFiltro(licitacao: Licitacao, filtro: FiltroSalvo)
 
   if (filtro.orgao && !normalize(licitacao.orgao).includes(normalize(filtro.orgao))) return false;
 
-  if (filtro.modalidade && filtro.modalidade !== licitacao.modalidade) return false;
+  if (filtro.modalidade && normalize(filtro.modalidade) !== normalize(licitacao.modalidade)) return false;
 
   if (filtro.situacao && filtro.situacao !== licitacao.situacao) return false;
 

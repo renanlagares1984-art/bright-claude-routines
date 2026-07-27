@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Canal, ConfigGeral, FiltroSalvo, NotificacaoRegistro, TagDefinicao } from "@/lib/types";
 import { formatarDataHora } from "@/components/format";
 
-const CANAIS: Canal[] = ["whatsapp", "telegram", "email", "webhook", "slack", "discord"];
+const CANAIS: Canal[] = ["whatsapp", "webhook", "slack", "discord"];
 
 export default function AdminPage() {
   const [config, setConfig] = useState<ConfigGeral | null>(null);

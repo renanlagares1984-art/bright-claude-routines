@@ -8,11 +8,4 @@ export interface ResultadoEnvio {
 
 export type ChannelAdapter = (destinatario: string, mensagem: string) => Promise<ResultadoEnvio>;
 
-export const CANAIS_SUPORTADOS: Canal[] = [
-  "whatsapp",
-  "telegram",
-  "email",
-  "webhook",
-  "slack",
-  "discord",
-];
+export const CANAIS_SUPORTADOS: Canal[] = ["whatsapp", "webhook", "slack", "discord"];

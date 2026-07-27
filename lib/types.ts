@@ -6,15 +6,9 @@ export type Situacao =
   | "suspensa"
   | "encerrada";
 
-export type Modalidade =
-  | "Pregao Eletronico"
-  | "Concorrencia"
-  | "Tomada de Precos"
-  | "Convite"
-  | "Dispensa"
-  | "Inexigibilidade"
-  | "Leilao"
-  | "RDC";
+// Nome livre da modalidade, conforme retornado pelas fontes reais (PNCP usa
+// nomes com acentuacao variavel, ex: "Pregao Eletronico", "Dispensa de Licitacao").
+export type Modalidade = string;
 
 export interface HistoricoEvento {
   data: string; // ISO timestamp
@@ -66,13 +60,7 @@ export interface TagDefinicao {
   ativa: boolean;
 }
 
-export type Canal =
-  | "whatsapp"
-  | "telegram"
-  | "email"
-  | "webhook"
-  | "slack"
-  | "discord";
+export type Canal = "whatsapp" | "webhook" | "slack" | "discord";
 
 export interface FiltroSalvo {
   id: string;
@@ -110,6 +98,9 @@ export interface NotificacaoRegistro {
   ultimoErro?: string;
   criadoEm: string;
   enviadoEm?: string;
+  // Guardada apenas para canais processados externamente (ex: whatsapp via
+  // n8n + Helena.app), que buscam a notificacao pendente e enviam por fora.
+  mensagem?: string;
 }
 
 export interface ConfigGeral {

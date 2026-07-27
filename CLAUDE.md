@@ -66,11 +66,20 @@ producao" no README.
 - `lib/data/store.ts` e a unica porta de entrada para persistencia —
   qualquer nova entidade deve passar por ali, nao acessar
   `data/runtime/db.json` diretamente de outros modulos.
-- Canais de notificacao (`lib/notifications/channels/*.ts`) seguem todos a
-  mesma assinatura `(destinatario, mensagem) => Promise<ResultadoEnvio>` e
-  caem em modo simulado (log, sem chamada de rede) quando as credenciais
-  do canal nao estao configuradas — preserve esse comportamento ao
-  adicionar canais novos.
+- Canais de notificacao com adapter proprio (`lib/notifications/channels/*.ts`
+  — webhook, slack, discord) seguem todos a mesma assinatura
+  `(destinatario, mensagem) => Promise<ResultadoEnvio>` e caem em modo
+  simulado (log, sem chamada de rede) quando as credenciais do canal nao
+  estao configuradas — preserve esse comportamento ao adicionar canais
+  novos. WhatsApp e um caso especial: nao tem adapter, fica com status
+  `pendente` e e enviado externamente por um workflow n8n (Helena.app) que
+  consome `GET /api/notifications/pending` e reporta em `POST
+  /api/notifications/callback` — ver README.
+- Licitacoes reais entram via `POST /api/ingest` (hoje alimentado por um
+  workflow n8n que coleta o PNCP); `id`/`fonteId` deve ser estavel entre
+  execucoes para o upsert funcionar como deduplicacao natural.
 - Nunca fixar numeros de telefone, tokens ou URLs de webhook no
   codigo-fonte — sempre via variavel de ambiente (`.env.example` documenta
-  todas as variaveis suportadas).
+  todas as variaveis suportadas). Os 3 endpoints de integracao com o n8n
+  (`/api/ingest`, `/api/notifications/pending`, `/api/notifications/callback`)
+  usam o mesmo segredo `N8N_SHARED_SECRET`.

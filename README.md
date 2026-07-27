@@ -1,8 +1,10 @@
 # Central de Licitacoes
 
 Dashboard de consulta a editais publicos monitorados, com filtros
-inteligentes e alertas automaticos multi-canal (WhatsApp, Telegram, e-mail,
-webhook, Slack, Discord) quando uma nova licitacao compativel e publicada.
+inteligentes e alertas automaticos (WhatsApp via n8n + Helena.app,
+webhook, Slack, Discord) quando uma nova licitacao compativel e
+publicada. As licitacoes reais vem do **PNCP** (Portal Nacional de
+Contratacoes Publicas), coletadas por um workflow n8n externo.
 
 ## Stack
 
@@ -12,6 +14,8 @@ webhook, Slack, Discord) quando uma nova licitacao compativel e publicada.
   tempo de execucao a partir dos seeds em `lib/data/`) — pensada para rodar
   sem infraestrutura externa. Trocar por um banco real (Postgres, etc.) e
   uma questao de substituir as funcoes de `lib/data/store.ts`.
+- n8n (externo a este repositorio) faz a coleta de dados no PNCP e o envio
+  de WhatsApp via Helena.app — ver "Integracao com n8n" abaixo.
 
 ## Rodando localmente
 
@@ -41,11 +45,45 @@ contra o objeto/descricao de cada licitacao. Novas tags podem ser
 adicionadas via painel admin ou API (`POST /api/tags`), sem alterar
 codigo.
 
+## Integracao com n8n (coleta PNCP + envio WhatsApp)
+
+A coleta de licitacoes reais e o envio de WhatsApp **nao acontecem dentro
+desta aplicacao** — sao feitos por um workflow n8n chamado "Central de
+Licitacoes — Coleta PNCP e Alertas WhatsApp", que se comunica com esta
+aplicacao por 3 endpoints, todos autenticados com o header
+`Authorization: Bearer <N8N_SHARED_SECRET>` (mesmo valor no `.env` da
+aplicacao e na credencial do n8n):
+
+1. **`POST /api/ingest`** — o n8n roda a cada 1 hora, busca no PNCP
+   (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, hoje
+   filtrado por `uf=GO` e `codigoModalidadeContratacao=6` — Pregao
+   Eletronico) e envia o lote encontrado como `{ "licitacoes": [...] }`.
+   Cada item passa pela classificacao automatica de tags e pelo motor de
+   filtros; em caso de match, uma notificacao e enfileirada.
+2. **`GET /api/notifications/pending`** — o n8n consulta a cada 5 minutos
+   para buscar notificacoes de WhatsApp pendentes de envio (`{ id,
+   destinatario, mensagem }`), envia cada uma via Helena.app (node nativo
+   "WTS Chat") e reporta o resultado de volta.
+3. **`POST /api/notifications/callback`** — o n8n chama apos cada
+   tentativa de envio, com `{ id, status: "enviado" }` ou `{ id, status:
+   "falhou", erro }`, atualizando o historico e evitando reenvio
+   duplicado.
+
+Webhook, Slack e Discord continuam sendo enviados diretamente por esta
+aplicacao (ver "Canais de notificacao" abaixo) — apenas o WhatsApp passa
+pelo n8n, porque o envio real usa a conta Helena.app ja configurada la.
+
+**Para ativar**: depois do deploy desta aplicacao, abra o workflow no n8n,
+preencha a URL publica nos 3 nodes HTTP que hoje apontam para
+`<PREENCHER: URL...>`, confirme a credencial "Central de Licitacoes -
+Shared Secret" (HTTP Header Auth) e selecione o canal WhatsApp
+(`channelId`) correto da Bright Telecom no node "Enviar via Helena.app".
+
 ## Fluxo de alerta automatico
 
-1. Uma nova licitacao chega via `POST /api/ingest` (pensado para ser
-   chamado por um robo/scraper de portais como ComprasNet, BEC-SP, Portal
-   de Compras Publicas, etc. — autenticado com `INGEST_API_TOKEN`).
+1. Uma nova licitacao chega via `POST /api/ingest` (hoje: o workflow n8n
+   de coleta do PNCP; qualquer outra integracao pode usar o mesmo
+   contrato).
 2. `lib/tagging.ts` classifica a licitacao automaticamente por tags.
 3. `lib/notifications/dispatcher.ts` compara a licitacao contra todos os
    filtros salvos e ativos (`lib/matching.ts`).
@@ -59,13 +97,15 @@ codigo.
 
 ## Canais de notificacao
 
-Cada canal (`lib/notifications/channels/*.ts`) implementa a mesma
-assinatura `(destinatario, mensagem) => Promise<{ok, erro?}>`. Quando as
-credenciais do canal nao estao configuradas no ambiente, o adaptador cai
-em **modo simulado**: registra a mensagem no log do servidor e marca como
-enviada, para permitir testar todo o fluxo (tagging -> match -> fila ->
-historico) sem uma integracao real. Assim que as variaveis de ambiente
-forem preenchidas (`.env.local`), o envio passa a ser real.
+- **WhatsApp**: nao tem adapter proprio nesta aplicacao — a notificacao
+  fica com status `pendente` e e buscada/enviada pelo workflow n8n (ver
+  acima).
+- **Webhook / Slack / Discord** (`lib/notifications/channels/*.ts`):
+  implementam a mesma assinatura `(destinatario, mensagem) =>
+  Promise<{ok, erro?}>` e sao enviados direto por esta aplicacao. Quando a
+  URL do canal nao esta configurada, caem em **modo simulado** (log no
+  servidor, sem chamada de rede), para permitir testar o fluxo completo
+  sem integracao real.
 
 O numero de WhatsApp padrao (destinatario de fallback quando um filtro de
 canal WhatsApp nao define destinatarios especificos) fica em `ADMIN_PHONE`
@@ -73,10 +113,11 @@ no `.env` — **nunca fixo no codigo-fonte**.
 
 ## O que falta para producao
 
+- Fazer o deploy desta aplicacao (Vercel ou similar) e preencher as 3 URLs
+  no workflow n8n.
 - Trocar a persistencia em arquivo por um banco de dados real.
-- Implementar um scraper/integrador real para os portais de licitacao
-  (o `POST /api/ingest` ja fornece o contrato de entrada).
-- Configurar credenciais reais dos canais desejados no `.env.local`
-  (WhatsApp Cloud API, Telegram Bot, SMTP, webhooks do Slack/Discord).
-- Trocar a fila em memoria de `lib/notifications/queue.ts` por uma fila
-  persistente (ex: BullMQ + Redis) se o volume de notificacoes crescer.
+- No node "Buscar Editais no PNCP" do n8n, considerar cobrir mais
+  modalidades alem de Pregao Eletronico (ex: Dispensa=8,
+  Concorrencia Eletronica=4) se fizer sentido para o negocio.
+- Configurar as URLs de Webhook/Slack/Discord no `.env.local`, se forem
+  usados.
