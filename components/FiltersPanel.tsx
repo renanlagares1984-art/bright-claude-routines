@@ -11,6 +11,10 @@ export interface FiltrosDashboard {
   situacao: Situacao | "";
   valorMin: string;
   valorMax: string;
+  dataInicio: string;
+  dataFim: string;
+  cnpjOrgao: string;
+  tipoContratacao: string;
   tags: string[];
 }
 
@@ -23,6 +27,10 @@ export const FILTROS_VAZIOS: FiltrosDashboard = {
   situacao: "",
   valorMin: "",
   valorMax: "",
+  dataInicio: "",
+  dataFim: "",
+  cnpjOrgao: "",
+  tipoContratacao: "",
   tags: [],
 };
 
@@ -146,6 +154,47 @@ export default function FiltersPanel({ tags, value, onChange }: Props) {
             className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
           />
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-500">Publicado de</label>
+          <input
+            type="date"
+            value={value.dataInicio}
+            onChange={(e) => set("dataInicio", e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-500">ate</label>
+          <input
+            type="date"
+            value={value.dataFim}
+            onChange={(e) => set("dataFim", e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-slate-500">CNPJ do orgao</label>
+        <input
+          value={value.cnpjOrgao}
+          onChange={(e) => set("cnpjOrgao", e.target.value)}
+          placeholder="00.000.000/0000-00"
+          className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        />
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-slate-500">Tipo de contratacao</label>
+        <input
+          value={value.tipoContratacao}
+          onChange={(e) => set("tipoContratacao", e.target.value)}
+          placeholder="ex: eletronico, presencial"
+          className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        />
       </div>
 
       <div>

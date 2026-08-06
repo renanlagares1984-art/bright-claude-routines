@@ -19,6 +19,8 @@ export default function AdminPage() {
     estado: "",
     canais: [] as Canal[],
     destinatario: "",
+    horarioInicio: "",
+    horarioFim: "",
   });
 
   async function carregarTudo() {
@@ -88,6 +90,11 @@ export default function AdminPage() {
       destinatarios[canal] = lista;
     }
 
+    const horarioNotificacao =
+      novoFiltro.horarioInicio && novoFiltro.horarioFim
+        ? { inicio: novoFiltro.horarioInicio, fim: novoFiltro.horarioFim }
+        : undefined;
+
     await fetch("/api/filters", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -97,10 +104,11 @@ export default function AdminPage() {
         estado: novoFiltro.estado || undefined,
         canais: novoFiltro.canais,
         destinatarios,
+        horarioNotificacao,
         ativo: true,
       }),
     });
-    setNovoFiltro({ nome: "", tags: "", estado: "", canais: [], destinatario: "" });
+    setNovoFiltro({ nome: "", tags: "", estado: "", canais: [], destinatario: "", horarioInicio: "", horarioFim: "" });
     carregarTudo();
   }
 
@@ -214,6 +222,7 @@ export default function AdminPage() {
                 <p className="font-medium text-slate-800">{f.nome}</p>
                 <p className="text-xs text-slate-500">
                   tags: {f.tags?.join(", ") || "-"} · estado: {f.estado || "-"} · canais: {f.canais.join(", ")}
+                  {f.horarioNotificacao && ` · horario: ${f.horarioNotificacao.inicio}-${f.horarioNotificacao.fim}`}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -274,6 +283,25 @@ export default function AdminPage() {
           />
           <p className="text-xs text-slate-400">
             Deixe em branco no canal WhatsApp para usar o ADMIN_PHONE configurado no ambiente.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Horario de notificacao (opcional):</span>
+            <input
+              type="time"
+              value={novoFiltro.horarioInicio}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, horarioInicio: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <span className="text-xs text-slate-400">ate</span>
+            <input
+              type="time"
+              value={novoFiltro.horarioFim}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, horarioFim: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <p className="text-xs text-slate-400">
+            Deixe os dois campos em branco para notificar a qualquer hora.
           </p>
           <button
             onClick={adicionarFiltro}
