@@ -2,7 +2,40 @@ import { NextRequest, NextResponse } from "next/server";
 import { getLicitacaoById, getTags, upsertLicitacao } from "@/lib/data/store";
 import { classificarTags } from "@/lib/tagging";
 import { processarNovaLicitacao } from "@/lib/notifications/dispatcher";
-import type { Licitacao, TagDefinicao } from "@/lib/types";
+import type { HistoricoEvento, Licitacao, TagDefinicao } from "@/lib/types";
+
+// Campos cuja mudanca entre ingestoes deve virar um evento na linha do
+// tempo do edital (ex: reclassificacao de situacao, homologacao de valor).
+const CAMPOS_RASTREADOS_NO_HISTORICO = [
+  { campo: "situacao", titulo: "Situacao atualizada" },
+  { campo: "valorEstimado", titulo: "Valor estimado atualizado" },
+  { campo: "valorHomologado", titulo: "Valor homologado atualizado" },
+  { campo: "dataAbertura", titulo: "Data de abertura atualizada" },
+  { campo: "dataEncerramento", titulo: "Data de encerramento atualizada" },
+] as const;
+
+function detectarMudancas(
+  existente: Licitacao,
+  atualizada: Pick<
+    Licitacao,
+    "situacao" | "valorEstimado" | "valorHomologado" | "dataAbertura" | "dataEncerramento"
+  >,
+  agora: string,
+): HistoricoEvento[] {
+  const eventos: HistoricoEvento[] = [];
+  for (const { campo, titulo } of CAMPOS_RASTREADOS_NO_HISTORICO) {
+    const valorAnterior = existente[campo];
+    const valorNovo = atualizada[campo];
+    if (valorNovo !== undefined && valorNovo !== valorAnterior) {
+      eventos.push({
+        data: agora,
+        titulo,
+        descricao: `De "${valorAnterior ?? "nao informado"}" para "${valorNovo}"`,
+      });
+    }
+  }
+  return eventos;
+}
 
 interface LicitacaoEntrada extends Partial<Licitacao> {
   // Identificador da licitacao na fonte de origem (ex: "pncp-<numeroControlePNCP>").
@@ -49,6 +82,11 @@ async function normalizarLicitacao(
     criadoEm: existente?.criadoEm ?? agora,
     atualizadoEm: agora,
   };
+
+  if (existente) {
+    const novosEventos = detectarMudancas(existente, licitacao, agora);
+    licitacao.historico = [...existente.historico, ...novosEventos];
+  }
 
   licitacao.tags = classificarTags(licitacao, tagsDisponiveis);
   return licitacao;

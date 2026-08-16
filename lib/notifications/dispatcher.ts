@@ -1,8 +1,8 @@
 import type { Licitacao } from "../types";
-import { getFiltros } from "../data/store";
+import { getFiltros, getLicitacaoById, getNotificacoes } from "../data/store";
 import { licitacaoAtendeFiltro } from "../matching";
 import { montarMensagemAlerta } from "./templates";
-import { enfileirarNotificacao } from "./queue";
+import { enfileirarNotificacao, reenviarNotificacao } from "./queue";
 
 /**
  * Fluxo de alerta automatico:
@@ -44,5 +44,30 @@ export async function processarNovaLicitacao(licitacao: Licitacao) {
   }
 
   const resultados = await Promise.all(disparos);
+  return resultados.filter(Boolean);
+}
+
+/**
+ * Retentativa automatica das notificacoes com status "reprocessando" (canais
+ * com adapter proprio - webhook, slack, discord). WhatsApp fica de fora: seu
+ * retry e feito externamente pelo n8n, que ja busca `GET
+ * /api/notifications/pending` a cada 5 minutos. Esta funcao e chamada nesse
+ * mesmo endpoint, reaproveitando essa cadencia ja existente em producao para
+ * disparar as retentativas dos demais canais sem precisar de um agendador
+ * proprio nesta aplicacao.
+ */
+export async function reprocessarNotificacoesComFalha() {
+  const comFalha = (await getNotificacoes()).filter(
+    (n) => n.status === "reprocessando" && n.canal !== "whatsapp",
+  );
+
+  const resultados = await Promise.all(
+    comFalha.map(async (registro) => {
+      const licitacao = await getLicitacaoById(registro.licitacaoId);
+      if (!licitacao) return undefined;
+      return reenviarNotificacao(registro.id, montarMensagemAlerta(licitacao));
+    }),
+  );
+
   return resultados.filter(Boolean);
 }
