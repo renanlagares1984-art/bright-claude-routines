@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
     situacao: (params.get("situacao") as Situacao) ?? undefined,
     cnpjOrgao: params.get("cnpj") ?? undefined,
     palavraChave: params.get("palavraChave") ?? undefined,
+    tipoContratacao: params.get("tipoContratacao") ?? undefined,
     valorMinimo: params.get("valorMin") ? Number(params.get("valorMin")) : undefined,
     valorMaximo: params.get("valorMax") ? Number(params.get("valorMax")) : undefined,
     dataInicio: params.get("dataInicio") ?? undefined,

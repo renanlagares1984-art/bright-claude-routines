@@ -1,10 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Canal, ConfigGeral, FiltroSalvo, NotificacaoRegistro, TagDefinicao } from "@/lib/types";
+import type { Canal, ConfigGeral, FiltroSalvo, Modalidade, NotificacaoRegistro, Situacao, TagDefinicao } from "@/lib/types";
 import { formatarDataHora } from "@/components/format";
 
 const CANAIS: Canal[] = ["whatsapp", "webhook", "slack", "discord"];
+
+// Nomes de modalidade conforme a tabela de dominios do PNCP (Lei 14.133/2021).
+const MODALIDADES: Modalidade[] = [
+  "Pregão Eletrônico",
+  "Pregão Presencial",
+  "Concorrência Eletrônica",
+  "Concorrência Presencial",
+  "Concurso",
+  "Leilão Eletrônico",
+  "Leilão Presencial",
+  "Diálogo Competitivo",
+  "Dispensa",
+  "Inexigibilidade",
+  "Manifestação de Interesse",
+  "Pré-qualificação",
+  "Credenciamento",
+];
+
+const SITUACOES: Situacao[] = ["aberta", "em_analise", "homologada", "suspensa", "revogada", "encerrada"];
 
 export default function AdminPage() {
   const [config, setConfig] = useState<ConfigGeral | null>(null);
@@ -17,6 +36,19 @@ export default function AdminPage() {
     nome: "",
     tags: "",
     estado: "",
+    cidade: "",
+    orgao: "",
+    modalidade: "" as Modalidade | "",
+    situacao: "" as Situacao | "",
+    valorMinimo: "",
+    valorMaximo: "",
+    dataInicio: "",
+    dataFim: "",
+    palavraChave: "",
+    cnpjOrgao: "",
+    tipoContratacao: "",
+    horarioInicio: "",
+    horarioFim: "",
     canais: [] as Canal[],
     destinatario: "",
   });
@@ -95,12 +127,46 @@ export default function AdminPage() {
         nome: novoFiltro.nome,
         tags: novoFiltro.tags.split(",").map((t) => t.trim()).filter(Boolean),
         estado: novoFiltro.estado || undefined,
+        cidade: novoFiltro.cidade || undefined,
+        orgao: novoFiltro.orgao || undefined,
+        modalidade: novoFiltro.modalidade || undefined,
+        situacao: novoFiltro.situacao || undefined,
+        valorMinimo: novoFiltro.valorMinimo ? Number(novoFiltro.valorMinimo) : undefined,
+        valorMaximo: novoFiltro.valorMaximo ? Number(novoFiltro.valorMaximo) : undefined,
+        dataInicio: novoFiltro.dataInicio || undefined,
+        dataFim: novoFiltro.dataFim || undefined,
+        palavraChave: novoFiltro.palavraChave || undefined,
+        cnpjOrgao: novoFiltro.cnpjOrgao || undefined,
+        tipoContratacao: novoFiltro.tipoContratacao || undefined,
+        horarioNotificacao:
+          novoFiltro.horarioInicio && novoFiltro.horarioFim
+            ? { inicio: novoFiltro.horarioInicio, fim: novoFiltro.horarioFim }
+            : undefined,
         canais: novoFiltro.canais,
         destinatarios,
         ativo: true,
       }),
     });
-    setNovoFiltro({ nome: "", tags: "", estado: "", canais: [], destinatario: "" });
+    setNovoFiltro({
+      nome: "",
+      tags: "",
+      estado: "",
+      cidade: "",
+      orgao: "",
+      modalidade: "",
+      situacao: "",
+      valorMinimo: "",
+      valorMaximo: "",
+      dataInicio: "",
+      dataFim: "",
+      palavraChave: "",
+      cnpjOrgao: "",
+      tipoContratacao: "",
+      horarioInicio: "",
+      horarioFim: "",
+      canais: [],
+      destinatario: "",
+    });
     carregarTudo();
   }
 
@@ -213,7 +279,13 @@ export default function AdminPage() {
               <div>
                 <p className="font-medium text-slate-800">{f.nome}</p>
                 <p className="text-xs text-slate-500">
-                  tags: {f.tags?.join(", ") || "-"} · estado: {f.estado || "-"} · canais: {f.canais.join(", ")}
+                  tags: {f.tags?.join(", ") || "-"} · estado: {f.estado || "-"} · cidade: {f.cidade || "-"} ·
+                  orgao: {f.orgao || "-"} · modalidade: {f.modalidade || "-"} · situacao: {f.situacao || "-"} ·
+                  valor: {f.valorMinimo ?? "-"} a {f.valorMaximo ?? "-"} · periodo: {f.dataInicio || "-"} a{" "}
+                  {f.dataFim || "-"} · palavra-chave: {f.palavraChave || "-"} · CNPJ: {f.cnpjOrgao || "-"} · tipo de
+                  contratacao: {f.tipoContratacao || "-"} · horario:{" "}
+                  {f.horarioNotificacao ? `${f.horarioNotificacao.inicio}-${f.horarioNotificacao.fim}` : "-"} ·
+                  canais: {f.canais.join(", ")}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -250,6 +322,115 @@ export default function AdminPage() {
               onChange={(e) => setNovoFiltro({ ...novoFiltro, estado: e.target.value.toUpperCase() })}
               className="w-16 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
             />
+            <input
+              placeholder="Cidade"
+              value={novoFiltro.cidade}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, cidade: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <input
+              placeholder="Orgao"
+              value={novoFiltro.orgao}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, orgao: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={novoFiltro.modalidade}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, modalidade: e.target.value as Modalidade | "" })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="">Modalidade (todas)</option>
+              {MODALIDADES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <select
+              value={novoFiltro.situacao}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, situacao: e.target.value as Situacao | "" })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="">Situacao (todas)</option>
+              {SITUACOES.map((s) => (
+                <option key={s} value={s}>
+                  {s.replace("_", " ")}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              placeholder="Valor min."
+              value={novoFiltro.valorMinimo}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, valorMinimo: e.target.value })}
+              className="w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              placeholder="Valor max."
+              value={novoFiltro.valorMaximo}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, valorMaximo: e.target.value })}
+              className="w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-medium text-slate-500">
+              Publicado de
+              <input
+                type="date"
+                value={novoFiltro.dataInicio}
+                onChange={(e) => setNovoFiltro({ ...novoFiltro, dataInicio: e.target.value })}
+                className="ml-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="text-xs font-medium text-slate-500">
+              ate
+              <input
+                type="date"
+                value={novoFiltro.dataFim}
+                onChange={(e) => setNovoFiltro({ ...novoFiltro, dataFim: e.target.value })}
+                className="ml-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              placeholder="Palavra-chave (objeto/descricao)"
+              value={novoFiltro.palavraChave}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, palavraChave: e.target.value })}
+              className="min-w-[220px] flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <input
+              placeholder="CNPJ do orgao"
+              value={novoFiltro.cnpjOrgao}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, cnpjOrgao: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <input
+              placeholder="Tipo de contratacao"
+              value={novoFiltro.tipoContratacao}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, tipoContratacao: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Horario de notificacao:</span>
+            <input
+              type="time"
+              value={novoFiltro.horarioInicio}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, horarioInicio: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <span className="text-xs text-slate-400">ate</span>
+            <input
+              type="time"
+              value={novoFiltro.horarioFim}
+              onChange={(e) => setNovoFiltro({ ...novoFiltro, horarioFim: e.target.value })}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <span className="text-xs text-slate-400">(deixe em branco para notificar a qualquer hora)</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-500">Canais:</span>

@@ -30,6 +30,8 @@ export default function LicitacoesPage() {
     if (filtros.situacao) params.set("situacao", filtros.situacao);
     if (filtros.valorMin) params.set("valorMin", filtros.valorMin);
     if (filtros.valorMax) params.set("valorMax", filtros.valorMax);
+    if (filtros.cnpj) params.set("cnpj", filtros.cnpj);
+    if (filtros.tipoContratacao) params.set("tipoContratacao", filtros.tipoContratacao);
     if (filtros.tags.length) params.set("tags", filtros.tags.join(","));
     return params.toString();
   }, [filtros]);

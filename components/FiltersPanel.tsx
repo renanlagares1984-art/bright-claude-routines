@@ -11,6 +11,8 @@ export interface FiltrosDashboard {
   situacao: Situacao | "";
   valorMin: string;
   valorMax: string;
+  cnpj: string;
+  tipoContratacao: string;
   tags: string[];
 }
 
@@ -23,6 +25,8 @@ export const FILTROS_VAZIOS: FiltrosDashboard = {
   situacao: "",
   valorMin: "",
   valorMax: "",
+  cnpj: "",
+  tipoContratacao: "",
   tags: [],
 };
 
@@ -146,6 +150,26 @@ export default function FiltersPanel({ tags, value, onChange }: Props) {
             className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-slate-500">CNPJ do orgao</label>
+        <input
+          value={value.cnpj}
+          onChange={(e) => set("cnpj", e.target.value)}
+          placeholder="00.000.000/0000-00"
+          className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        />
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-slate-500">Tipo de contratacao</label>
+        <input
+          value={value.tipoContratacao}
+          onChange={(e) => set("tipoContratacao", e.target.value)}
+          placeholder="ex: pregao, dispensa..."
+          className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        />
       </div>
 
       <div>
